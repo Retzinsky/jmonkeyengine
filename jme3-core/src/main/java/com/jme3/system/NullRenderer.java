@@ -31,10 +31,6 @@
  */
 package com.jme3.system;
 
-import java.nio.ByteBuffer;
-import java.util.EnumMap;
-import java.util.EnumSet;
-
 import com.jme3.light.LightList;
 import com.jme3.material.RenderState;
 import com.jme3.math.ColorRGBA;
@@ -44,6 +40,7 @@ import com.jme3.renderer.Limits;
 import com.jme3.renderer.Renderer;
 import com.jme3.renderer.Statistics;
 import com.jme3.renderer.TextureUnitException;
+import com.jme3.renderer.opengl.GLFence;
 import com.jme3.scene.ClipState;
 import com.jme3.scene.Mesh;
 import com.jme3.scene.VertexBuffer;
@@ -54,6 +51,11 @@ import com.jme3.texture.FrameBuffer;
 import com.jme3.texture.Image;
 import com.jme3.texture.Texture;
 import com.jme3.texture.TextureImage;
+import com.jme3.util.NativeObject;
+
+import java.nio.ByteBuffer;
+import java.util.EnumMap;
+import java.util.EnumSet;
 
 public class NullRenderer implements Renderer {
 
@@ -99,6 +101,7 @@ public class NullRenderer implements Renderer {
     public void applyRenderState(RenderState state) {
     }
     
+    @Override
     public void applyClipState(ClipState state) {
     }
 
@@ -147,6 +150,7 @@ public class NullRenderer implements Renderer {
     }
 
     @Override
+    @Deprecated
     public void copyFrameBuffer(FrameBuffer src, FrameBuffer dst, boolean copyDepth) {
     }
 
@@ -324,5 +328,14 @@ public class NullRenderer implements Renderer {
     public void setUniformBufferObject(int bindingPoint, BufferObject bufferObject) {
 
     }
-    
+
+    @Override
+    public void deleteFence(GLFence fence) {
+
+    }
+
+    @Override
+    public void registerNativeObject(NativeObject nativeObject) {
+
+    }
 }

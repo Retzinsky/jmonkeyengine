@@ -31,6 +31,8 @@
  */
 package com.jme3.shader.bufferobject;
 
+import com.jme3.util.ByteBufferUtils;
+
 import java.io.IOException;
 import java.nio.ByteBuffer;
 
@@ -70,21 +72,15 @@ public class BufferRegion implements Savable, Cloneable {
      * @return ByteBuffer
      */
     public ByteBuffer getData() {
-        ByteBuffer d = bo.getData();
-        if (source == null || d != source || slice == null) {
-            source = d;
-            int currentPos = source.position();
-            int currentLimit = source.limit();
-            assert end < source.capacity() : "Can't set limit at " + end + " on capacity " + source.capacity();
-            source.limit(end + 1);
-            source.position(start);
-            slice = source.slice();
-            slice.order(source.order());
-            assert slice.limit() == (end - start + 1) : "Capacity is " + slice.limit() + " but " + (end - start + 1) + " expected";
-            source.limit(currentLimit);
-            source.position(currentPos);
-        }
-        slice.rewind();
+        ByteBuffer source = bo.getData();
+        assert end < source.capacity() : "Can't set limit at " + end + " on capacity " + source.capacity();
+
+        ByteBuffer view = ByteBufferUtils.duplicate(source);
+        view.position(start);
+        view.limit(end + 1);
+
+        ByteBuffer slice = view.slice().order(source.order());
+        assert slice.limit() == (end - start + 1) : "Capacity is " + slice.limit() + " but " + (end - start + 1) + " expected";
         return slice;
     }
 

@@ -31,9 +31,10 @@
  */
 package com.jme3.renderer;
 
-import com.jme3.renderer.pipeline.RenderPipeline;
 import com.jme3.math.ColorRGBA;
 import com.jme3.post.SceneProcessor;
+import com.jme3.renderer.pipeline.PipelineContext;
+import com.jme3.renderer.pipeline.RenderPipeline;
 import com.jme3.renderer.queue.RenderQueue;
 import com.jme3.scene.Geometry;
 import com.jme3.scene.Spatial;
@@ -72,7 +73,7 @@ public class ViewPort {
     /**
      * Camera used for rendering.
      */
-    protected final Camera cam;
+    protected Camera cam;
     /**
      * Geometries for rendering, sorted.
      */
@@ -88,11 +89,14 @@ public class ViewPort {
     /**
      * Dedicated pipeline.
      */
-    protected RenderPipeline pipeline;
+    protected RenderPipeline<? extends PipelineContext> pipeline;
     /**
      * FrameBuffer for output.
      */
     protected FrameBuffer out = null;
+    private boolean resizeWithDefaultFramebuffer;
+    protected int renderTargetWidth;
+    protected int renderTargetHeight;
 
     /**
      * Color applied when the color buffer is cleared.
@@ -121,10 +125,12 @@ public class ViewPort {
      * </ul>
      *
      * @param name The name of the viewport. Used for debugging only.
-     * @param cam The camera through which the viewport is rendered. The camera
-     *     cannot be swapped to a different one after creating the viewport.
+     * @param cam The camera through which the viewport is rendered (not null).
      */
     public ViewPort(String name, Camera cam) {
+        if (cam == null) {
+            throw new IllegalArgumentException("Camera cannot be null.");
+        }
         this.name = name;
         this.cam = cam;
     }
@@ -307,6 +313,64 @@ public class ViewPort {
      */
     public void setOutputFrameBuffer(FrameBuffer out) {
         this.out = out;
+        resizeWithDefaultFramebuffer = false;
+    }
+
+    /**
+     * Determines whether reshape notifications for this viewport should follow
+     * the default framebuffer size.
+     *
+     * @return true if reshape should use the default framebuffer size, otherwise
+     *     false
+     */
+    public boolean isResizeWithDefaultFramebuffer() {
+        return resizeWithDefaultFramebuffer;
+    }
+
+    /**
+     * Sets whether reshape notifications for this viewport should follow the
+     * default framebuffer size.
+     *
+     * @param resizeWithDefaultFramebuffer true to use the default framebuffer size, false to
+     *     use the explicit output framebuffer size
+     */
+    public void setResizeWithDefaultFramebuffer(boolean resizeWithDefaultFramebuffer) {
+        this.resizeWithDefaultFramebuffer = resizeWithDefaultFramebuffer;
+    }
+
+    void setRenderTargetSize(int width, int height) {
+        renderTargetWidth = Math.max(width, 1);
+        renderTargetHeight = Math.max(height, 1);
+    }
+
+    /**
+     * Returns the width of this ViewPort's current render target.
+     *
+     * @return the width in pixels
+     */
+    public int getRenderTargetWidth() {
+        if (out != null && out.getWidth() > 0) {
+            return out.getWidth();
+        }
+        if (renderTargetWidth > 0) {
+            return renderTargetWidth;
+        }
+        return cam.getWidth();
+    }
+
+    /**
+     * Returns the height of this ViewPort's current render target.
+     *
+     * @return the height in pixels
+     */
+    public int getRenderTargetHeight() {
+        if (out != null && out.getHeight() > 0) {
+            return out.getHeight();
+        }
+        if (renderTargetHeight > 0) {
+            return renderTargetHeight;
+        }
+        return cam.getHeight();
     }
 
     /**
@@ -318,6 +382,22 @@ public class ViewPort {
      */
     public Camera getCamera() {
         return cam;
+    }
+
+    /**
+     * Replaces the camera used by this viewport.
+     *
+     * <p>Scene processors can use this method to install a temporary camera
+     * for a render pass. They are responsible for restoring the previous
+     * camera when the pass completes.</p>
+     *
+     * @param camera the camera to use (not null)
+     */
+    public void setCamera(Camera camera) {
+        if (camera == null) {
+            throw new IllegalArgumentException("Camera cannot be null.");
+        }
+        this.cam = camera;
     }
 
     /**
@@ -440,7 +520,7 @@ public class ViewPort {
      * 
      * @param pipeline pipeline, or null to use render manager's pipeline
      */
-    public void setPipeline(RenderPipeline pipeline) {
+    public void setPipeline(RenderPipeline<? extends PipelineContext> pipeline) {
         this.pipeline = pipeline;
     }
     
@@ -449,7 +529,7 @@ public class ViewPort {
      * 
      * @return 
      */
-    public RenderPipeline getPipeline() {
+    public RenderPipeline<? extends PipelineContext> getPipeline() {
         return pipeline;
     }
 

@@ -31,8 +31,6 @@
  */
 package com.jme3.renderer;
 
-import java.lang.ref.WeakReference;
-
 import com.jme3.material.RenderState;
 import com.jme3.math.ColorRGBA;
 import com.jme3.scene.Geometry;
@@ -41,12 +39,18 @@ import com.jme3.shader.Shader;
 import com.jme3.shader.bufferobject.BufferObject;
 import com.jme3.texture.FrameBuffer;
 import com.jme3.texture.Image;
+import java.lang.ref.WeakReference;
 
 /**
  * Represents the current state of the graphics library. This class is used
  * internally to reduce state changes. NOTE: This class is specific to OpenGL.
  */
 public class RenderContext {
+    @SuppressWarnings("unchecked")
+    private static <T> WeakReference<T>[] newWeakReferenceArray(int size) {
+        return (WeakReference<T>[]) new WeakReference<?>[size];
+    }
+
     /**
      * Number of texture units that JME supports.
      */
@@ -225,6 +229,11 @@ public class RenderContext {
     public FrameBuffer boundFB;
 
     /**
+     * Convert writes to srgb target from linear space to srgb
+     */
+    public boolean srgbWriteEnabled;
+
+    /**
      * Currently bound Renderbuffer.
      *
      * @see Renderer#setFrameBuffer(com.jme3.texture.FrameBuffer)
@@ -268,17 +277,19 @@ public class RenderContext {
      *
      * @see Renderer#setTexture(int, com.jme3.texture.Texture)
      */
-    public final WeakReference<Image> boundTextures[]
-            = new WeakReference[maxTextureUnits];
+    public final WeakReference<Image>[] boundTextures
+            = newWeakReferenceArray(maxTextureUnits);
 
 
     /**
-     * Current bound buffer object IDs for each buffer object unit.
+     * Current uniform-buffer bindings for each indexed binding point.
      *
      * @see Renderer#setUniformBufferObject(int, com.jme3.shader.BufferObject)
-     * @see Renderer#setShaderStorageBufferObject(int, com.jme3.shader.BufferObject)
      */
-    public final WeakReference<BufferObject>[] boundBO = new WeakReference[maxBufferObjectUnits];
+    public final WeakReference<BufferObject>[] boundBO = newWeakReferenceArray(maxBufferObjectUnits);
+
+    /** Shader-storage indexed bindings, independent of uniform-buffer bindings. */
+    public final WeakReference<BufferObject>[] boundSsbo = newWeakReferenceArray(maxBufferObjectUnits);
 
     /**
      * IDList for texture units.
@@ -330,12 +341,34 @@ public class RenderContext {
      * Stencil test function for back-facing polygons.
      */
     public RenderState.TestFunction backStencilFunction;
+    /**
+     * Stencil reference value for front-facing polygons.
+     */
+    public int frontStencilReference;
+    /**
+     * Stencil reference value for back-facing polygons.
+     */
+    public int backStencilReference;
+    /**
+     * Stencil comparison mask for front-facing polygons.
+     */
+    public int frontStencilMask;
+    /**
+     * Stencil comparison mask for back-facing polygons.
+     */
+    public int backStencilMask;
 
     /**
      * Vertex attribs currently bound and enabled. If a slot is null, then
      * it is disabled.
      */
-    public final WeakReference<VertexBuffer>[] boundAttribs = new WeakReference[16];
+    public final WeakReference<VertexBuffer>[] boundAttribs = newWeakReferenceArray(16);
+
+    /**
+     * Numeric instance divisor last set for each vertex attribute slot.
+     * Cached separately because vertex buffers can change or be collected.
+     */
+    public final int[] boundAttribDivisors = new int[boundAttribs.length];
 
     /**
      * IDList for vertex attributes.
@@ -389,9 +422,9 @@ public class RenderContext {
         blendEquation = RenderState.BlendEquation.Add;
         blendEquationAlpha = RenderState.BlendEquationAlpha.InheritColor;
         sfactorRGB = RenderState.BlendFunc.One;
-        dfactorRGB = RenderState.BlendFunc.One;
+        dfactorRGB = RenderState.BlendFunc.Zero;
         sfactorAlpha = RenderState.BlendFunc.One;
-        dfactorAlpha = RenderState.BlendFunc.One;
+        dfactorAlpha = RenderState.BlendFunc.Zero;
         wireframe = false;
 
         boundShaderProgram = 0;
@@ -416,10 +449,16 @@ public class RenderContext {
         backStencilDepthPassOperation = RenderState.StencilOperation.Keep;
         frontStencilFunction = RenderState.TestFunction.Always;
         backStencilFunction = RenderState.TestFunction.Always;
+        frontStencilReference = 0;
+        backStencilReference = 0;
+        frontStencilMask = -1;
+        backStencilMask = -1;
 
         depthFunc = RenderState.TestFunction.Less;
         alphaFunc = RenderState.TestFunction.Greater;
         cullMode = RenderState.FaceCullMode.Off;
+
+        srgbWriteEnabled = false;
 
         clearColor.set(0, 0, 0, 0);
     }
@@ -436,8 +475,14 @@ public class RenderContext {
 
         textureIndexList.reset();
 
+        for (int i = 0; i < boundBO.length; i++) {
+            boundBO[i] = null;
+            boundSsbo[i] = null;
+        }
+
         for (int i = 0; i < boundAttribs.length; i++) {
             boundAttribs[i] = null;
+            boundAttribDivisors[i] = 0;
         }
 
         attribIndexList.reset();

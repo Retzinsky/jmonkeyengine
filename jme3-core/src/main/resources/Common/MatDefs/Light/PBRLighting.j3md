@@ -19,6 +19,9 @@ MaterialDef PBR Lighting {
         // the emissive intensity
         Float EmissiveIntensity : 2.0
 
+        //Optional vec3 for adjusting the final BaseColor in HSV color space
+        Vector3 HSVOffset
+
         // BaseColor map
         Texture2D BaseColorMap
 
@@ -139,22 +142,26 @@ MaterialDef PBR Lighting {
         Float ExpFog
         Float ExpSqFog
 
+        // Optional sunlight/probe exposure adjustment, disabled when all three inputs are unset.
+        // A false UseVertexColorsAsSunIntensity does not enable the adjustment.
         Texture2D SunLightExposureMap
         Boolean UseVertexColorsAsSunIntensity
         Float StaticSunIntensity
-        Boolean BrightenIndoorShadows  //should be set true when shadows are enabled, in order to prevent areas with low SunExposure from being way too dark when shadows are cast
+        // Only affects the minimum probe brightness when a sunlight exposure input is enabled.
+        Boolean BrightenIndoorShadows
 
          // debug the final value of the selected layer as a color output            
         Int DebugValuesMode
             // Layers:
-            //   0 - albedo (un-shaded)
+            //   0 - albedo (unshaded)
             //   1 - normals
             //   2 - roughness
             //   3 - metallic
             //   4 - ao
-            //   5  - emissive
+            //   5 - emissive
             //   6 - exposure
             //   7 - alpha
+            //   8 - geometryNormals
     }
 
     Technique {
@@ -214,6 +221,7 @@ MaterialDef PBR Lighting {
             FOG_LINEAR : LinearFog
             FOG_EXP : ExpFog
             FOG_EXPSQ : ExpSqFog
+            HSV_OFFSET : HSVOffset
         }
     }
 

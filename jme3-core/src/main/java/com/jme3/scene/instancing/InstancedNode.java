@@ -394,6 +394,15 @@ public class InstancedNode extends GeometryGroupNode {
     }
 
     @Override
+    public void onBoundChange(Geometry geom) {
+        InstancedGeometry ig = igByGeom.get(geom);
+        if (ig != null) {
+            // Keep the group's bound lazy and coalesce changes to its sources.
+            ig.forceRefresh(false, true, false);
+        }
+    }
+
+    @Override
     public void onMaterialChange(Geometry geom) {
         relocateInInstancedGeometry(geom);
     }
@@ -406,5 +415,17 @@ public class InstancedNode extends GeometryGroupNode {
     @Override
     public void onGeometryUnassociated(Geometry geom) {
         removeFromInstancedGeometry(geom);
+    }
+
+    @Override
+    public void write(JmeExporter ex) throws IOException {
+        super.write(ex);
+        ex.getCapsule(this).write(control, "control", null);
+    }
+
+    @Override
+    public void read(JmeImporter im) throws IOException {
+        super.read(im);
+        control = (InstancedNodeControl) im.getCapsule(this).readSavable("control", null);
     }
 }

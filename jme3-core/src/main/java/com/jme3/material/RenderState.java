@@ -1165,6 +1165,7 @@ public class RenderState implements Cloneable, Savable {
      */
     public void setFrontStencilMask(int frontStencilMask) {
         this.frontStencilMask = frontStencilMask;
+        cachedHashCode = -1;
     }
 
     /**
@@ -1174,6 +1175,7 @@ public class RenderState implements Cloneable, Savable {
      */
     public void setBackStencilMask(int backStencilMask) {
         this.backStencilMask = backStencilMask;
+        cachedHashCode = -1;
     }
 
     /**
@@ -1183,6 +1185,7 @@ public class RenderState implements Cloneable, Savable {
      */
     public void setFrontStencilReference(int frontStencilReference) {
         this.frontStencilReference = frontStencilReference;
+        cachedHashCode = -1;
     }
 
     /**
@@ -1192,6 +1195,7 @@ public class RenderState implements Cloneable, Savable {
      */
     public void setBackStencilReference(int backStencilReference) {
         this.backStencilReference = backStencilReference;
+        cachedHashCode = -1;
     }
 
     /**
@@ -1629,9 +1633,9 @@ public class RenderState implements Cloneable, Savable {
             state.backStencilFunction = additionalState.backStencilFunction;
 
             state.frontStencilMask = additionalState.frontStencilMask;
-            state.frontStencilReference = additionalState.frontStencilMask;
+            state.frontStencilReference = additionalState.frontStencilReference;
             state.backStencilMask = additionalState.backStencilMask;
-            state.backStencilReference = additionalState.backStencilMask;
+            state.backStencilReference = additionalState.backStencilReference;
         } else {
             state.stencilTest = stencilTest;
 
@@ -1647,9 +1651,9 @@ public class RenderState implements Cloneable, Savable {
             state.backStencilFunction = backStencilFunction;
 
             state.frontStencilMask = frontStencilMask;
-            state.frontStencilReference = frontStencilMask;
+            state.frontStencilReference = frontStencilReference;
             state.backStencilMask = backStencilMask;
-            state.backStencilReference = backStencilMask;
+            state.backStencilReference = backStencilReference;
         }
         if (additionalState.applyLineWidth) {
             state.lineWidth = additionalState.lineWidth;
@@ -1789,8 +1793,8 @@ public class RenderState implements Cloneable, Savable {
      */
     public void flipFaceCull() {
         switch (cullMode) {
-            case Back:  cullMode = FaceCullMode.Front; break;
-            case Front: cullMode = FaceCullMode.Back;  break;
+            case Back:  setFaceCullMode(FaceCullMode.Front); break;
+            case Front: setFaceCullMode(FaceCullMode.Back);  break;
         }
     }
     

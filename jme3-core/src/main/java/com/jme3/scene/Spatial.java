@@ -67,6 +67,7 @@ import com.jme3.renderer.queue.RenderQueue;
 import com.jme3.renderer.queue.RenderQueue.Bucket;
 import com.jme3.renderer.queue.RenderQueue.ShadowMode;
 import com.jme3.scene.control.Control;
+import com.jme3.scene.threadwarden.SceneGraphThreadWarden;
 import com.jme3.util.SafeArrayList;
 import com.jme3.util.TempVars;
 import com.jme3.util.clone.Cloner;
@@ -139,7 +140,8 @@ public abstract class Spatial implements Savable, Cloneable, Collidable,
             RF_BOUND = 0x02,
             RF_LIGHTLIST = 0x04, // changes in light lists
             RF_CHILD_LIGHTLIST = 0x08, // some child need geometry update
-            RF_MATPARAM_OVERRIDE = 0x10;
+            RF_MATPARAM_OVERRIDE = 0x10,
+            RF_GLOBAL_LIGHTS = 0x20; // world affecting lights changed
 
     protected CullHint cullHint = CullHint.Inherit;
     protected BatchHint batchHint = BatchHint.Inherit;
@@ -293,27 +295,51 @@ public abstract class Spatial implements Savable, Cloneable, Collidable,
      * a refresh is required.
      */
     protected void setTransformRefresh() {
+        assert SceneGraphThreadWarden.assertOnCorrectThread(this);
         refreshFlags |= RF_TRANSFORM;
         setBoundRefresh();
     }
 
+    protected boolean hasGlobalLights(){
+        for(int i = 0;i<localLights.size();i++){
+            Light l = localLights.get(i);
+            if (l.isGlobal()) {
+                return true;
+            }
+        }
+        return false;
+    }
+ 
     protected void setLightListRefresh() {
+        assert SceneGraphThreadWarden.assertOnCorrectThread(this);
         refreshFlags |= RF_LIGHTLIST;
         // Make sure next updateGeometricState() visits this branch
         // to update lights.
         Spatial p = parent;
+        boolean hasGlobalLights = hasGlobalLights();
+        if (hasGlobalLights){
+            refreshFlags |= RF_GLOBAL_LIGHTS;
+        }
         while (p != null) {
-            if ((p.refreshFlags & RF_CHILD_LIGHTLIST) != 0) {
+            if (
+                (p.refreshFlags & RF_CHILD_LIGHTLIST) != 0
+                && (!hasGlobalLights || (p.refreshFlags & RF_GLOBAL_LIGHTS) != 0)
+            ) {
                 // The parent already has this flag,
                 // so must all ancestors.
                 return;
             }
             p.refreshFlags |= RF_CHILD_LIGHTLIST;
+            if (hasGlobalLights) {
+                p.refreshFlags |= RF_GLOBAL_LIGHTS;
+                p.refreshFlags |= RF_LIGHTLIST;
+            }
             p = p.parent;
         }
     }
 
     protected void setMatParamOverrideRefresh() {
+        assert SceneGraphThreadWarden.assertOnCorrectThread(this);
         refreshFlags |= RF_MATPARAM_OVERRIDE;
         Spatial p = parent;
         while (p != null) {
@@ -331,6 +357,7 @@ public abstract class Spatial implements Savable, Cloneable, Collidable,
      * a refresh is required.
      */
     protected void setBoundRefresh() {
+        assert SceneGraphThreadWarden.assertOnCorrectThread(this);
         refreshFlags |= RF_BOUND;
 
         Spatial p = parent;
@@ -379,7 +406,8 @@ public abstract class Spatial implements Savable, Cloneable, Collidable,
             throw new IllegalStateException("Scene graph is not properly updated for rendering.\n"
                     + "State was changed after rootNode.updateGeometricState() call. \n"
                     + "Make sure you do not modify the scene from another thread!\n"
-                    + "Problem spatial name: " + getName());
+                    + "Problem spatial name: " + getName() + "\n" +
+                    SceneGraphThreadWarden.getTurnOnAssertsPrompt());
         }
 
         CullHint cm = getCullHint();
@@ -598,11 +626,11 @@ public abstract class Spatial implements Savable, Cloneable, Collidable,
 
     protected void updateWorldLightList() {
         if (parent == null) {
-            worldLights.update(localLights, null);
+            worldLights.update(localLights, null, l->!l.isGlobal());
             refreshFlags &= ~RF_LIGHTLIST;
         } else {
             assert (parent.refreshFlags & RF_LIGHTLIST) == 0 : "Illegal light list update. Problem spatial name: " + getName();
-            worldLights.update(localLights, parent.worldLights);
+            worldLights.update(localLights, parent.worldLights, l->!l.isGlobal());
             refreshFlags &= ~RF_LIGHTLIST;
         }
     }
@@ -627,6 +655,7 @@ public abstract class Spatial implements Savable, Cloneable, Collidable,
      * @see MatParamOverride
      */
     public void addMatParamOverride(MatParamOverride override) {
+        assert SceneGraphThreadWarden.assertOnCorrectThread(this);
         if (override == null) {
             throw new IllegalArgumentException("override cannot be null");
         }
@@ -641,6 +670,7 @@ public abstract class Spatial implements Savable, Cloneable, Collidable,
      * @see MatParamOverride
      */
     public void removeMatParamOverride(MatParamOverride override) {
+        assert SceneGraphThreadWarden.assertOnCorrectThread(this);
         if (localOverrides.remove(override)) {
             setMatParamOverrideRefresh();
         }
@@ -652,6 +682,7 @@ public abstract class Spatial implements Savable, Cloneable, Collidable,
      * @see #addMatParamOverride(com.jme3.material.MatParamOverride)
      */
     public void clearMatParamOverrides() {
+        assert SceneGraphThreadWarden.assertOnCorrectThread(this);
         if (!localOverrides.isEmpty()) {
             setMatParamOverrideRefresh();
         }
@@ -731,8 +762,6 @@ public abstract class Spatial implements Savable, Cloneable, Collidable,
                 i++;
             }
 
-            vars.release();
-
             for (int j = i; j >= 0; j--) {
                 rootNode = stack[j];
                 //rootNode.worldTransform.set(rootNode.localTransform);
@@ -740,6 +769,8 @@ public abstract class Spatial implements Savable, Cloneable, Collidable,
                 //rootNode.refreshFlags &= ~RF_TRANSFORM;
                 rootNode.updateWorldTransforms();
             }
+            
+            vars.release();
         }
     }
 
@@ -806,6 +837,7 @@ public abstract class Spatial implements Savable, Cloneable, Collidable,
      * @see Spatial#removeControl(java.lang.Class)
      */
     public void addControl(Control control) {
+        assert SceneGraphThreadWarden.assertOnCorrectThread(this);
         boolean before = requiresUpdates();
         controls.add(control);
         control.setSpatial(this);
@@ -857,6 +889,7 @@ public abstract class Spatial implements Savable, Cloneable, Collidable,
      * @see Spatial#addControl(com.jme3.scene.control.Control)
      */
     public void removeControl(Class<? extends Control> controlType) {
+        assert SceneGraphThreadWarden.assertOnCorrectThread(this);
         boolean before = requiresUpdates();
         for (int i = 0; i < controls.size(); i++) {
             if (controlType.isAssignableFrom(controls.get(i).getClass())) {
@@ -884,6 +917,7 @@ public abstract class Spatial implements Savable, Cloneable, Collidable,
      * @see Spatial#addControl(com.jme3.scene.control.Control)
      */
     public boolean removeControl(Control control) {
+        assert SceneGraphThreadWarden.assertOnCorrectThread(this);
         boolean before = requiresUpdates();
         boolean result = controls.remove(control);
         if (result) {
@@ -986,6 +1020,9 @@ public abstract class Spatial implements Savable, Cloneable, Collidable,
         if ((refreshFlags & RF_MATPARAM_OVERRIDE) != 0) {
             updateMatParamOverrides();
         }
+        if ((refreshFlags & RF_GLOBAL_LIGHTS) != 0) {
+            refreshFlags &= ~RF_GLOBAL_LIGHTS;
+        }
         assert refreshFlags == 0 : "Illegal refresh flags state: " + refreshFlags + " for spatial " + getName();
     }
 
@@ -1021,6 +1058,28 @@ public abstract class Spatial implements Savable, Cloneable, Collidable,
     }
 
     /**
+     * Transforms the given quaternion from world space to local space relative to this object's transform.
+     *
+     * @param in the input quaternion in world space that needs to be transformed
+     * @param store an optional Quaternion to store the result; if null, a new Quaternion will be created
+     * @return the transformed quaternion in local space, either stored in the provided Quaternion or a new one
+     */
+    public Quaternion worldToLocal(final Quaternion in, Quaternion store){
+        checkDoTransformUpdate();
+        if(store == null){
+            store=new Quaternion(in);
+        }else{
+            store.set(in);
+        }
+        TempVars tempVars = TempVars.get();
+        Quaternion worldRotation = tempVars.quat1.set(getWorldRotation());
+        worldRotation.inverseLocal();
+        store.multLocal(worldRotation);
+        tempVars.release();
+        return store;
+    }
+
+    /**
      * <code>getParent</code> retrieves this node's parent. If the parent is
      * null this is the root node.
      *
@@ -1039,6 +1098,7 @@ public abstract class Spatial implements Savable, Cloneable, Collidable,
      *            the parent of this node.
      */
     protected void setParent(Node parent) {
+        assert SceneGraphThreadWarden.updateRequirement(this, parent);
         this.parent = parent;
     }
 
@@ -1261,8 +1321,8 @@ public abstract class Spatial implements Savable, Cloneable, Collidable,
      * @see Spatial#addLight(com.jme3.light.Light)
      */
     public void removeLight(Light light) {
-        localLights.remove(light);
         setLightListRefresh();
+        localLights.remove(light);
     }
 
     /**
@@ -1430,6 +1490,7 @@ public abstract class Spatial implements Savable, Cloneable, Collidable,
      * @param lod The lod level to set.
      */
     public void setLodLevel(int lod) {
+        assert SceneGraphThreadWarden.assertOnCorrectThread(this);
     }
 
     /**
@@ -1630,6 +1691,19 @@ public abstract class Spatial implements Savable, Cloneable, Collidable,
         }
     }
 
+    /**
+     * Retrieves user-defined data stored with this spatial.
+     *
+     * @param <T> The expected type of the user data.
+     * @param key The key under which the data is stored (not null).
+     * @param defaultValue the value to return if no data is associated with the key.
+     * @return the stored value, or {@code defaultValue} if the key is not present.
+     */
+    public <T> T getUserData(String key, T defaultValue) {
+        T value = getUserData(key);
+        return value != null ? value : defaultValue;
+    }
+
     @SuppressWarnings("unchecked")
     public Collection<String> getUserDataKeys() {
         if (userData != null) {
@@ -1701,10 +1775,18 @@ public abstract class Spatial implements Savable, Cloneable, Collidable,
         shadowMode = ic.readEnum("shadow_mode", ShadowMode.class,
                 ShadowMode.Inherit);
 
-        localTransform = (Transform) ic.readSavable("transform", Transform.IDENTITY);
+        localTransform = (Transform) ic.readSavable("transform", Transform.IDENTITY.clone());
 
         localLights = (LightList) ic.readSavable("lights", null);
         localLights.setOwner(this);
+        // Rebuild derived world state without invoking overridable refresh methods during loading.
+        refreshFlags |= RF_TRANSFORM | RF_BOUND | RF_LIGHTLIST | RF_MATPARAM_OVERRIDE;
+        for (Light light : localLights) {
+            if (light.isGlobal()) {
+                refreshFlags |= RF_GLOBAL_LIGHTS;
+                break;
+            }
+        }
 
         ArrayList<MatParamOverride> localOverridesList = ic.readSavableArrayList("overrides", null);
         if (localOverridesList == null) {

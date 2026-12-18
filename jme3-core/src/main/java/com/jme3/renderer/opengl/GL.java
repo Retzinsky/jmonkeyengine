@@ -425,6 +425,11 @@ public interface GL {
     public void glBufferData(int target, ByteBuffer data, int usage);
 
     /**
+     * See {@link #glBufferData(int, ByteBuffer, int)}
+     */
+    public void glBufferData(int target, IntBuffer data, int usage);
+
+    /**
      * <p><a target="_blank" href="http://docs.gl/gl4/glBufferSubData">Reference Page</a></p>
      * <p>
      * Updates a subset of a buffer object's data store.
@@ -825,6 +830,11 @@ public interface GL {
     public void glGetBufferSubData(int target, long offset, ByteBuffer data);
 
     /**
+     * See {@link #glGetBufferSubData(int, long, ByteBuffer)}
+     */
+    public void glGetBufferSubData(int target, long offset, IntBuffer data);
+
+    /**
      * <p><a target="_blank" href="http://docs.gl/gl4/glGetError">Reference Page</a></p>
      *
      * Returns error information. Each detectable error is assigned a numeric code. When an error is detected, a flag is set and the code is recorded. Further
@@ -879,6 +889,28 @@ public interface GL {
      * @return the contents of the information log
      */
     public String glGetProgramInfoLog(int program, int maxSize);
+
+    /**
+     * Returns whether this GL binding can execute elapsed-time timer queries
+     * and read their full 64-bit results.
+     *
+     * @return true if full GPU timer query support is exposed by the binding
+     */
+    public default boolean supportsGpuTimerQuery() {
+        return true;
+    }
+
+    /**
+     * Reports timer-clock discontinuity since the previous check. GLES bindings
+     * with disjoint-state support override this method. Reading the GLES flag resets
+     * its context-wide state; see {@link com.jme3.renderer.Renderer#isGpuTimingDisjoint()}.
+     * The default implementation returns false for bindings without a disjoint flag.
+     *
+     * @return true if a GPU timer discontinuity occurred since the previous check
+     */
+    default boolean isGpuTimingDisjoint() {
+        return false;
+    }
 
     /**
      * Unsigned version.
